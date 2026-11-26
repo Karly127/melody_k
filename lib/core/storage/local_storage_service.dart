@@ -1,127 +1,138 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+typedef MapData = Map<String, dynamic>;
 
 class LocalStorageService {
   static final LocalStorageService instance = LocalStorageService._init();
-  static Database? _database;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   LocalStorageService._init();
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('melodyk.db');
-    return _database!;
+  // --- MÓDULO DE MARCAS ---
+  Future<List<String>> obtenerMarcas() async {
+    final query = await _db.collection('productos').get();
+    final Set<String> marcasSet = {};
+    
+    for (var doc in query.docs) {
+      final marca = (doc.data()['marca'] ?? '').toString().trim();
+      if (marca.isNotEmpty) {
+        marcasSet.add(marca);
+      }
+    }
+    return marcasSet.toList()..sort();
   }
 
-  Future<Database> _initDB(String filePath) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
-
-    return await openDatabase(
-      path,
-      version: 2,
-      onCreate: _createDB,
-      onUpgrade: (db, oldVersion, newVersion) async {
-        await db.execute('DROP TABLE IF EXISTS usuarios');
-        await db.execute('DROP TABLE IF EXISTS productos');
-        await _createDB(db, newVersion);
-      },
-    );
-  }
-
-  Future _createDB(Database db, int version) async {
-    // Tabla Usuarios (incluye bandera de administrador)
-    await db.execute('''
-      CREATE TABLE usuarios (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nombre TEXT NOT NULL,
-        usuario TEXT NOT NULL UNIQUE,
-        password TEXT NOT NULL,
-        es_admin INTEGER NOT NULL DEFAULT 0
-      )
-    ''');
-
-    // Tabla Productos
-    await db.execute('''
-      CREATE TABLE productos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        codigo_barras TEXT NOT NULL UNIQUE,
-        nombre TEXT NOT NULL,
-        descripcion TEXT,
-        categoria TEXT NOT NULL,
-        marca TEXT NOT NULL,
-        precio_compra REAL NOT NULL,
-        precio_venta REAL NOT NULL,
-        existencia INTEGER NOT NULL,
-        stock_minimo INTEGER NOT NULL
-      )
-    ''');
-
-    // Usuario Administrador inicial
-    await db.insert('usuarios', {
-      'nombre': 'Administrador Principal',
-      'usuario': 'karly',
-      'password': '127',
-      'es_admin': 1,
-    });
+  // --- MÓDULO DE CATEGORÍAS ---
+  Future<List<String>> obtenerCategorias() async {
+    final query = await _db.collection('categorias').get();
+    if (query.docs.isEmpty) {
+      return [
+        'Instrumentos de Cuerdas',
+        'Percusiones',
+        'Teclados',
+        'Instrumentos de Viento',
+        'Acordeones',
+        'Monitores estudio',
+        'Audio',
+        'Iluminación',
+      ];
+    }
+    return query.docs
+        .map((doc) => (doc.data()['nombre'] ?? '').toString())
+        .where((nombre) => nombre.isNotEmpty)
+        .toList();
   }
 
   // --- MÓDULO DE USUARIOS ---
-  Future<Map<String, dynamic>?> validarCredenciales(String usuario, String password) async {
-    final db = await instance.database;
-    final result = await db.query(
-      'usuarios',
-      where: 'usuario = ? AND password = ?',
-      whereArgs: [usuario, password],
-    );
-    if (result.isNotEmpty) {
-      return result.first;
+  Future<MapData?> validarCredenciales(String usuario, String password) async {
+    final query = await _db
+        .collection('usuarios')
+        .where('usuario', isEqualTo: usuario)
+        .where('password', isEqualTo: password)
+        .get();
+
+    if (query.docs.isNotEmpty) {
+      final doc = query.docs.first;
+      final MapData data = doc.data();
+      data['id'] = doc.id;
+      return data;
     }
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> obtenerUsuarios() async {
-    final db = await instance.database;
-    return await db.query('usuarios', orderBy: 'id ASC');
+  Future<List<MapData>> obtenerUsuarios() async {
+    final query = await _db.collection('usuarios').get();
+    final List<MapData> lista = [];
+    for (var doc in query.docs) {
+      final MapData data = doc.data();
+      data['id'] = doc.id;
+      lista.add(data);
+    }
+    return lista;
   }
 
-  Future<int> insertarUsuario(Map<String, dynamic> usuario) async {
-    final db = await instance.database;
-    return await db.insert('usuarios', usuario);
+  Future<void> insertarUsuario(MapData usuario) async {
+    await _db.collection('usuarios').add(usuario);
   }
 
-  Future<int> actualizarUsuario(int id, Map<String, dynamic> usuario) async {
-    final db = await instance.database;
-    return await db.update('usuarios', usuario, where: 'id = ?', whereArgs: [id]);
+  Future<void> actualizarUsuario(String id, MapData usuario) async {
+    await _db.collection('usuarios').doc(id).update(usuario);
+  }
+
+  Future<void> eliminarUsuario(String id) async {
+    await _db.collection('usuarios').doc(id).delete();
   }
 
   // --- MÓDULO DE PRODUCTOS ---
-  Future<int> insertarProducto(Map<String, dynamic> producto) async {
-    final db = await instance.database;
-    return await db.insert('productos', producto);
+  Future<void> insertarProducto(MapData producto) async {
+    await _db.collection('productos').add(producto);
   }
 
-  Future<List<Map<String, dynamic>>> obtenerProductos() async {
-    final db = await instance.database;
-    return await db.query('productos', orderBy: 'nombre ASC');
+  Future<List<MapData>> obtenerProductos() async {
+    final query = await _db.collection('productos').orderBy('nombre').get();
+    final List<MapData> lista = [];
+    for (var doc in query.docs) {
+      final MapData data = doc.data();
+      data['id'] = doc.id;
+      lista.add(data);
+    }
+    return lista;
   }
 
-  Future<List<Map<String, dynamic>>> buscarProductos(String query) async {
-    final db = await instance.database;
-    return await db.query(
-      'productos',
-      where: 'nombre LIKE ? OR categoria LIKE ? OR codigo_barras LIKE ?',
-      whereArgs: ['%$query%', '%$query%', '%$query%'],
-    );
+  Future<List<MapData>> buscarProductos(String queryText) async {
+    final query = await _db.collection('productos').get();
+    final String busqueda = queryText.toLowerCase();
+    final List<MapData> resultados = [];
+
+    for (var doc in query.docs) {
+      final MapData data = doc.data();
+      data['id'] = doc.id;
+      
+      final String nombre = (data['nombre'] ?? '').toString().toLowerCase();
+      final String categoria = (data['categoria'] ?? '').toString().toLowerCase();
+      final String codigo = (data['codigo_barras'] ?? '').toString().toLowerCase();
+
+      if (nombre.contains(busqueda) || categoria.contains(busqueda) || codigo.contains(busqueda)) {
+        resultados.add(data);
+      }
+    }
+
+    return resultados;
   }
 
-  Future<int> actualizarProducto(int id, Map<String, dynamic> producto) async {
-    final db = await instance.database;
-    return await db.update('productos', producto, where: 'id = ?', whereArgs: [id]);
+  Future<void> actualizarProducto(String id, MapData producto) async {
+    await _db.collection('productos').doc(id).update(producto);
   }
 
-  Future<int> eliminarProducto(int id) async {
-    final db = await instance.database;
-    return await db.delete('productos', where: 'id = ?', whereArgs: [id]);
+  Future<void> decrementarStock(String id, int existenciaActual) async {
+    if (existenciaActual > 0) {
+      await _db.collection('productos').doc(id).update({
+        'existencia': existenciaActual - 1,
+      });
+    }
+  }
+
+  Future<void> eliminarProducto(String id) async {
+    await _db.collection('productos').doc(id).delete();
   }
 }

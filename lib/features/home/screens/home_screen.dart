@@ -23,7 +23,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _usuarioActual = widget.usuarioActual;
   }
 
-  // Función para actualizar el estado del nombre en tiempo real si el admin se edita a sí mismo
   void _actualizarDatosUsuario(Map<String, dynamic> usuarioActualizado) {
     if (_usuarioActual['id'] == usuarioActualizado['id']) {
       setState(() {
@@ -36,7 +35,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final bool esAdmin = (_usuarioActual['es_admin'] ?? 0) == 1;
 
-    // Lista de las 3 pantallas principales
     final List<Widget> pantallas = [
       const SearchScreen(),
       const ProductsScreen(),
@@ -57,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
         backgroundColor: const Color(0xFF151515),
-        selectedItemColor: Theme.of(context).primaryColor, // Rojo
+        selectedItemColor: Theme.of(context).primaryColor,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
         items: const [

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/storage/local_storage_service.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -10,9 +11,16 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  List<Map<String, dynamic>> _resultados = [];
+  final MobileScannerController _scannerController = MobileScannerController();
+  List<dynamic> _resultados = [];
   bool _busquedaRealizada = false;
-  bool _modoCamara = false; // Alternar entre cámara y manual
+  bool _modoCamara = false;
+
+  @override
+  void dispose() {
+    _scannerController.dispose();
+    super.dispose();
+  }
 
   void _realizarBusqueda(String query) async {
     if (query.trim().isEmpty) return;
@@ -21,6 +29,25 @@ class _SearchScreenState extends State<SearchScreen> {
       _resultados = resultados;
       _busquedaRealizada = true;
     });
+  }
+
+  void _onDetectarCodigo(BarcodeCapture capture) {
+    final List<Barcode> barcodes = capture.barcodes;
+    for (final barcode in barcodes) {
+      if (barcode.rawValue != null) {
+        final String codigo = barcode.rawValue!;
+        _searchCtrl.text = codigo;
+        setState(() => _modoCamara = false); // Cambiar a vista de resultados
+        _realizarBusqueda(codigo);
+        break;
+      }
+    }
+  }
+
+  void _decrementarStock(String id, int existenciaActual) async {
+    if (existenciaActual <= 0) return;
+    await LocalStorageService.instance.decrementarStock(id, existenciaActual);
+    _realizarBusqueda(_searchCtrl.text);
   }
 
   @override
@@ -37,7 +64,6 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Selector Cámara / Manual
             Container(
               height: 45,
               decoration: BoxDecoration(
@@ -75,25 +101,35 @@ class _SearchScreenState extends State<SearchScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
-            // Contenido dinámico según el modo seleccionado
             if (_modoCamara)
               Container(
-                height: 200,
+                height: 220,
                 decoration: BoxDecoration(
                   color: Colors.black,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.redAccent, width: 2),
                 ),
-                alignment: Alignment.center,
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.camera_alt, color: Colors.white54, size: 48),
-                    SizedBox(height: 8),
-                    Text('Alinee el código de barras dentro del marco', style: TextStyle(color: Colors.white54)),
-                  ],
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      MobileScanner(
+                        controller: _scannerController,
+                        onDetect: _onDetectarCodigo,
+                      ),
+                      Container(
+                        width: 200,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.redAccent, width: 2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               )
             else
@@ -101,7 +137,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 controller: _searchCtrl,
                 onSubmitted: _realizarBusqueda,
                 decoration: InputDecoration(
-                  hintText: 'Ej. Teclado Roland XPS-30...',
+                  hintText: 'Ej. Código o nombre de producto...',
                   filled: true,
                   fillColor: Theme.of(context).colorScheme.surface,
                   prefixIcon: const Icon(Icons.search, color: Colors.grey),
@@ -119,21 +155,31 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
             
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Coincidencia Encontrada', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                const Expanded(
+                  child: Text(
+                    'Coincidencia Encontrada', 
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 if (_resultados.isNotEmpty)
                   TextButton(
-                    onPressed: () {}, 
-                    child: const Text('Escanear de Nuevo', style: TextStyle(color: Colors.redAccent))
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() {
+                        _resultados = [];
+                        _busquedaRealizada = false;
+                      });
+                    }, 
+                    child: const Text('Escanear de Nuevo', style: TextStyle(color: Colors.redAccent, fontSize: 13)),
                   )
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // Lista de Resultados
             Expanded(
               child: _resultados.isEmpty
                   ? Center(child: Text(_busquedaRealizada ? 'Sin resultados' : '', style: const TextStyle(color: Colors.grey)))
@@ -141,8 +187,11 @@ class _SearchScreenState extends State<SearchScreen> {
                       itemCount: _resultados.length,
                       itemBuilder: (context, index) {
                         final item = _resultados[index];
+                        final int stock = item['existencia'] ?? 0;
+
                         return Container(
                           padding: const EdgeInsets.all(16),
+                          margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
                             color: Theme.of(context).colorScheme.surface,
                             borderRadius: BorderRadius.circular(16),
@@ -155,24 +204,24 @@ class _SearchScreenState extends State<SearchScreen> {
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
                                     child: Container(
-                                      width: 60, height: 60, color: Colors.grey[800],
+                                      width: 55, height: 55, color: Colors.grey[800],
                                       child: const Icon(Icons.music_note, color: Colors.white54),
                                     ),
                                   ),
-                                  const SizedBox(width: 16),
+                                  const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(item['nombre'], style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-                                        Text('${item['marca']} • ${item['categoria']}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                                        Text(item['nombre'] ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                                        Text('${item['marca'] ?? ''} • ${item['categoria'] ?? ''}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
                                       ],
                                     ),
                                   ),
                                 ],
                               ),
                               const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 12.0),
+                                padding: EdgeInsets.symmetric(vertical: 10.0),
                                 child: Divider(color: Colors.white12, height: 1),
                               ),
                               Row(
@@ -181,20 +230,34 @@ class _SearchScreenState extends State<SearchScreen> {
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text('Precio Venta', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                      Text('\$${item['precio_venta']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+                                      const Text('Precio Venta', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                                      Text('\$${item['precio_venta'] ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
                                     ],
                                   ),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                  Row(
                                     children: [
-                                      const Text('Disponibilidad', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                      Row(
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
                                         children: [
-                                          Icon(Icons.circle, color: item['existencia'] > 0 ? Colors.greenAccent : Colors.redAccent, size: 10),
-                                          const SizedBox(width: 4),
-                                          Text('${item['existencia']} u.', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                          const Text('Disponibilidad', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                                          Row(
+                                            children: [
+                                              Icon(Icons.circle, color: stock > 0 ? Colors.greenAccent : Colors.redAccent, size: 8),
+                                              const SizedBox(width: 4),
+                                              Text('$stock u.', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                                            ],
+                                          ),
                                         ],
+                                      ),
+                                      const SizedBox(width: 12),
+                                      IconButton(
+                                        onPressed: stock > 0 ? () => _decrementarStock(item['id'].toString(), stock) : null,
+                                        icon: const Icon(Icons.remove_shopping_cart_outlined, size: 20),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.redAccent.withOpacity(0.2),
+                                          foregroundColor: Colors.redAccent,
+                                        ),
+                                        tooltip: 'Vender / Restar 1',
                                       ),
                                     ],
                                   ),

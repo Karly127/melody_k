@@ -19,7 +19,7 @@ class UsersScreen extends StatefulWidget {
 }
 
 class _UsersScreenState extends State<UsersScreen> {
-  List<Map<String, dynamic>> _usuarios = [];
+  List<dynamic> _usuarios = [];
 
   @override
   void initState() {
@@ -32,10 +32,25 @@ class _UsersScreenState extends State<UsersScreen> {
     setState(() => _usuarios = datos);
   }
 
-  void _abrirFormularioUsuario([Map<String, dynamic>? usuario]) {
+  // Widget reutilizable para renderizar el avatar con foto URL o icono fallback
+  Widget _buildAvatar(String? fotoUrl, {double radius = 24}) {
+    final bool tieneFoto = fotoUrl != null && fotoUrl.trim().isNotEmpty;
+    
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: Colors.redAccent,
+      backgroundImage: tieneFoto ? NetworkImage(fotoUrl) : null,
+      child: !tieneFoto
+          ? Icon(Icons.person, size: radius * 1.2, color: Colors.white)
+          : null,
+    );
+  }
+
+  void _abrirFormularioUsuario([dynamic usuario]) {
     final nombreCtrl = TextEditingController(text: usuario?['nombre'] ?? '');
     final usuarioCtrl = TextEditingController(text: usuario?['usuario'] ?? '');
     final passwordCtrl = TextEditingController(text: usuario?['password'] ?? '');
+    final fotoUrlCtrl = TextEditingController(text: usuario?['foto_url'] ?? '');
     bool esAdminCheck = (usuario?['es_admin'] ?? 0) == 1;
 
     showModalBottomSheet(
@@ -48,51 +63,93 @@ class _UsersScreenState extends State<UsersScreen> {
             top: 24, left: 24, right: 24,
             bottom: MediaQuery.of(context).viewInsets.bottom + 24,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(usuario == null ? 'Nuevo Usuario' : 'Editar Usuario', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
-              const SizedBox(height: 16),
-              TextField(controller: nombreCtrl, decoration: const InputDecoration(labelText: 'Nombre completo', filled: true)),
-              const SizedBox(height: 12),
-              TextField(controller: usuarioCtrl, decoration: const InputDecoration(labelText: 'Nombre de usuario', filled: true)),
-              const SizedBox(height: 12),
-              TextField(controller: passwordCtrl, decoration: const InputDecoration(labelText: 'Contraseña', filled: true), obscureText: true),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                title: const Text('¿Es Administrador?'),
-                value: esAdminCheck,
-                onChanged: (val) => setModalState(() => esAdminCheck = val),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
-                onPressed: () async {
-                  final datosUser = {
-                    'nombre': nombreCtrl.text,
-                    'usuario': usuarioCtrl.text,
-                    'password': passwordCtrl.text,
-                    'es_admin': esAdminCheck ? 1 : 0,
-                  };
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  usuario == null ? 'Nuevo Usuario' : 'Editar Usuario', 
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                const SizedBox(height: 16),
+                TextField(controller: nombreCtrl, decoration: const InputDecoration(labelText: 'Nombre completo', filled: true)),
+                const SizedBox(height: 12),
+                TextField(controller: usuarioCtrl, decoration: const InputDecoration(labelText: 'Nombre de usuario', filled: true)),
+                const SizedBox(height: 12),
+                TextField(controller: passwordCtrl, decoration: const InputDecoration(labelText: 'Contraseña', filled: true), obscureText: true),
+                const SizedBox(height: 12),
+                // Campo para la URL de la foto de perfil
+                TextField(
+                  controller: fotoUrlCtrl, 
+                  decoration: const InputDecoration(
+                    labelText: 'URL de Foto de Perfil (Opcional)', 
+                    filled: true,
+                    prefixIcon: Icon(Icons.link, color: Colors.grey),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  title: const Text('¿Es Administrador?'),
+                  value: esAdminCheck,
+                  onChanged: (val) => setModalState(() => esAdminCheck = val),
+                ),
+                const SizedBox(height: 20),
+                
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).primaryColor,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () async {
+                          final Map<String, dynamic> datosUser = {
+                            'nombre': nombreCtrl.text,
+                            'usuario': usuarioCtrl.text,
+                            'password': passwordCtrl.text,
+                            'foto_url': fotoUrlCtrl.text.trim(),
+                            'es_admin': esAdminCheck ? 1 : 0,
+                          };
 
-                  if (usuario == null) {
-                    await LocalStorageService.instance.insertarUsuario(datosUser);
-                  } else {
-                    await LocalStorageService.instance.actualizarUsuario(usuario['id'], datosUser);
-                    // Disparar la actualización en tiempo real si el usuario editado es el activo
-                    if (widget.usuarioActual['id'] == usuario['id']) {
-                      widget.onUsuarioEditado({...datosUser, 'id': usuario['id']});
-                    }
-                  }
+                          if (usuario == null) {
+                            await LocalStorageService.instance.insertarUsuario(datosUser);
+                          } else {
+                            await LocalStorageService.instance.actualizarUsuario(usuario['id'].toString(), datosUser);
+                            if (widget.usuarioActual['id'] == usuario['id']) {
+                              widget.onUsuarioEditado({...datosUser, 'id': usuario['id']});
+                            }
+                          }
 
-                  if (!mounted) return;
-                  Navigator.pop(ctx);
-                  _cargarUsuarios();
-                },
-                child: Text(usuario == null ? 'Guardar' : 'Actualizar', style: const TextStyle(color: Colors.white)),
-              ),
-            ],
+                          if (!mounted) return;
+                          Navigator.pop(ctx);
+                          _cargarUsuarios();
+                        },
+                        child: Text(usuario == null ? 'Guardar' : 'Actualizar', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    
+                    if (usuario != null && widget.esAdmin) ...[
+                      const SizedBox(width: 12),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.redAccent),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () async {
+                          await LocalStorageService.instance.eliminarUsuario(usuario['id'].toString());
+                          if (!mounted) return;
+                          Navigator.pop(ctx);
+                          _cargarUsuarios();
+                        },
+                        child: const Text('Eliminar', style: TextStyle(color: Colors.redAccent)),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -121,7 +178,7 @@ class _UsersScreenState extends State<UsersScreen> {
       ) : null,
       body: Column(
         children: [
-          // Tarjeta de perfil del usuario actual
+          // Tarjeta de perfil del usuario logueado con foto dinámica
           Container(
             margin: const EdgeInsets.all(20),
             padding: const EdgeInsets.all(20),
@@ -131,13 +188,13 @@ class _UsersScreenState extends State<UsersScreen> {
             ),
             child: Row(
               children: [
-                const CircleAvatar(radius: 30, backgroundColor: Colors.redAccent, child: Icon(Icons.person, size: 36, color: Colors.white)),
+                _buildAvatar(widget.usuarioActual['foto_url'], radius: 30),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.usuarioActual['nombre'], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text(widget.usuarioActual['nombre'] ?? 'Usuario', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
                       Text(widget.esAdmin ? 'Administrador' : 'Empleado', style: const TextStyle(color: Colors.grey)),
                     ],
                   ),
@@ -164,8 +221,9 @@ class _UsersScreenState extends State<UsersScreen> {
                     border: Border.all(color: Colors.white12),
                   ),
                   child: ListTile(
-                    title: Text(u['nombre'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    subtitle: Text('@${u['usuario']}', style: const TextStyle(color: Colors.grey)),
+                    leading: _buildAvatar(u['foto_url'], radius: 20),
+                    title: Text(u['nombre'] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    subtitle: Text('@${u['usuario'] ?? ''}', style: const TextStyle(color: Colors.grey)),
                     trailing: widget.esAdmin ? IconButton(
                       icon: const Icon(Icons.edit, color: Colors.white54),
                       onPressed: () => _abrirFormularioUsuario(u),

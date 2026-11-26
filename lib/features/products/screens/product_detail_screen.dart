@@ -13,119 +13,216 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late Map<String, dynamic> _producto;
+  List<String> _categorias = [];
+  List<String> _marcas = [];
 
   @override
   void initState() {
     super.initState();
     _producto = widget.producto;
+    _cargarDatos();
+  }
+
+  Future<void> _cargarDatos() async {
+    final catList = await LocalStorageService.instance.obtenerCategorias();
+    final marcaList = await LocalStorageService.instance.obtenerMarcas();
+    setState(() {
+      _categorias = catList;
+      _marcas = marcaList;
+    });
   }
 
   void _eliminarProducto() async {
-    await LocalStorageService.instance.eliminarProducto(_producto['id']);
+    await LocalStorageService.instance.eliminarProducto(_producto['id'].toString());
     widget.onUpdate();
     if (mounted) Navigator.pop(context);
   }
 
-  // Modal para editar la información (reutiliza el diseño del registro)
   void _abrirFormularioEdicion() {
-    final codigoCtrl = TextEditingController(text: _producto['codigo_barras']);
-    final nombreCtrl = TextEditingController(text: _producto['nombre']);
-    final marcaCtrl = TextEditingController(text: _producto['marca']);
-    final categoriaCtrl = TextEditingController(text: _producto['categoria']);
-    final precioCompraCtrl = TextEditingController(text: _producto['precio_compra'].toString());
-    final precioVentaCtrl = TextEditingController(text: _producto['precio_venta'].toString());
-    final existenciaCtrl = TextEditingController(text: _producto['existencia'].toString());
-    final stockMinimoCtrl = TextEditingController(text: _producto['stock_minimo'].toString());
-    final descripcionCtrl = TextEditingController(text: _producto['descripcion']);
+    final codigoCtrl = TextEditingController(text: _producto['codigo_barras'] ?? '');
+    final nombreCtrl = TextEditingController(text: _producto['nombre'] ?? '');
+    final marcaCtrl = TextEditingController(text: _producto['marca'] ?? '');
+    final precioCompraCtrl = TextEditingController(text: (_producto['precio_compra'] ?? 0).toString());
+    final precioVentaCtrl = TextEditingController(text: (_producto['precio_venta'] ?? 0).toString());
+    final descripcionCtrl = TextEditingController(text: _producto['descripcion'] ?? '');
+    final fotoUrlCtrl = TextEditingController(text: _producto['imagen_url'] ?? '');
+    
+    int cantidad = _producto['existencia'] ?? 0;
+    String? categoriaSeleccionada = _producto['categoria'];
+
+    if (!_categorias.contains(categoriaSeleccionada) && _categorias.isNotEmpty) {
+      categoriaSeleccionada = _categorias.first;
+    }
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF181818),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          top: 24, left: 24, right: 24,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Editar Producto', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
-              const SizedBox(height: 16),
-              
-              // Botón temporal para agregar imagen en el formulario
-              OutlinedButton.icon(
-                onPressed: () {
-                  // TODO: Lógica futura para seleccionar imagen de galería
-                },
-                icon: const Icon(Icons.image_outlined, color: Colors.redAccent),
-                label: const Text('Cambiar Imagen', style: TextStyle(color: Colors.redAccent)),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  side: const BorderSide(color: Colors.redAccent),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            top: 24, left: 24, right: 24,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Editar Producto', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+                const SizedBox(height: 16),
+                
+                TextField(
+                  controller: fotoUrlCtrl,
+                  decoration: _inputEstilo('URL de Imagen del Producto').copyWith(
+                    prefixIcon: const Icon(Icons.link, color: Colors.grey),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              
-              TextField(controller: codigoCtrl, decoration: _inputEstilo('Código de Barras')),
-              const SizedBox(height: 12),
-              TextField(controller: nombreCtrl, decoration: _inputEstilo('Nombre de Producto')),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: marcaCtrl, decoration: _inputEstilo('Marca'))),
-                  const SizedBox(width: 12),
-                  Expanded(child: TextField(controller: categoriaCtrl, decoration: _inputEstilo('Categoría'))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: precioCompraCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Precio Compra (\$)'))),
-                  const SizedBox(width: 12),
-                  Expanded(child: TextField(controller: precioVentaCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Precio Venta (\$)'))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: existenciaCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Cant. Existente'))),
-                  const SizedBox(width: 12),
-                  Expanded(child: TextField(controller: stockMinimoCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Stock Mínimo'))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(controller: descripcionCtrl, maxLines: 2, decoration: _inputEstilo('Descripción')),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).primaryColor, padding: const EdgeInsets.symmetric(vertical: 16)),
-                onPressed: () async {
-                  final datosActualizados = {
-                    'codigo_barras': codigoCtrl.text,
-                    'nombre': nombreCtrl.text,
-                    'marca': marcaCtrl.text,
-                    'categoria': categoriaCtrl.text,
-                    'precio_compra': double.tryParse(precioCompraCtrl.text) ?? 0.0,
-                    'precio_venta': double.tryParse(precioVentaCtrl.text) ?? 0.0,
-                    'existencia': int.tryParse(existenciaCtrl.text) ?? 0,
-                    'stock_minimo': int.tryParse(stockMinimoCtrl.text) ?? 0,
-                    'descripcion': descripcionCtrl.text,
-                  };
+                const SizedBox(height: 12),
+                
+                TextField(controller: codigoCtrl, decoration: _inputEstilo('Código de Barras')),
+                const SizedBox(height: 12),
+                TextField(controller: nombreCtrl, decoration: _inputEstilo('Nombre de Producto')),
+                const SizedBox(height: 12),
+                
+                // Campo Marca con Autocompletado en Edición
+                RawAutocomplete<String>(
+                  initialValue: TextEditingValue(text: marcaCtrl.text),
+                  optionsBuilder: (TextEditingValue textEditingValue) {
+                    if (textEditingValue.text.isEmpty) {
+                      return const Iterable<String>.empty();
+                    }
+                    return _marcas.where((String option) {
+                      return option.toLowerCase().contains(textEditingValue.text.toLowerCase());
+                    });
+                  },
+                  onSelected: (String selection) {
+                    marcaCtrl.text = selection;
+                  },
+                  fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                    controller.addListener(() {
+                      marcaCtrl.text = controller.text;
+                    });
+                    return TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      decoration: _inputEstilo('Marca'),
+                    );
+                  },
+                  optionsViewBuilder: (context, onSelected, options) {
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: Material(
+                        color: const Color(0xFF222222),
+                        elevation: 4.0,
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: MediaQuery.of(context).size.width - 48,
+                          child: ListView.builder(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            itemCount: options.length,
+                            itemBuilder: (BuildContext context, int index) {
+                              final String option = options.elementAt(index);
+                              return ListTile(
+                                title: Text(option, style: const TextStyle(color: Colors.white)),
+                                onTap: () => onSelected(option),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                
+                DropdownButtonFormField<String>(
+                  value: categoriaSeleccionada,
+                  isExpanded: true,
+                  dropdownColor: const Color(0xFF222222),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: _inputEstilo('Categoría'),
+                  items: _categorias.map((String cat) {
+                    return DropdownMenuItem<String>(
+                      value: cat,
+                      child: Text(cat, overflow: TextOverflow.ellipsis),
+                    );
+                  }).toList(),
+                  onChanged: (String? val) {
+                    setModalState(() => categoriaSeleccionada = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                
+                Row(
+                  children: [
+                    Expanded(child: TextField(controller: precioCompraCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Precio Compra (\$)'))),
+                    const SizedBox(width: 12),
+                    Expanded(child: TextField(controller: precioVentaCtrl, keyboardType: TextInputType.number, decoration: _inputEstilo('Precio Venta (\$)'))),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF222222),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Cant. Existente:', style: TextStyle(color: Colors.grey, fontSize: 14)),
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: cantidad > 0 ? () => setModalState(() => cantidad--) : null,
+                            icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
+                          ),
+                          Text('$cantidad', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          IconButton(
+                            onPressed: () => setModalState(() => cantidad++),
+                            icon: const Icon(Icons.add_circle_outline, color: Colors.greenAccent),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                
+                TextField(controller: descripcionCtrl, maxLines: 2, decoration: _inputEstilo('Descripción')),
+                const SizedBox(height: 20),
+                
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).primaryColor, padding: const EdgeInsets.symmetric(vertical: 16)),
+                  onPressed: () async {
+                    final Map<String, dynamic> datosActualizados = {
+                      'codigo_barras': codigoCtrl.text,
+                      'nombre': nombreCtrl.text,
+                      'marca': marcaCtrl.text,
+                      'categoria': categoriaSeleccionada ?? 'General',
+                      'precio_compra': double.tryParse(precioCompraCtrl.text) ?? 0.0,
+                      'precio_venta': double.tryParse(precioVentaCtrl.text) ?? 0.0,
+                      'existencia': cantidad,
+                      'descripcion': descripcionCtrl.text,
+                      'imagen_url': fotoUrlCtrl.text.trim(),
+                    };
 
-                  await LocalStorageService.instance.actualizarProducto(_producto['id'], datosActualizados);
-                  
-                  if (!mounted) return;
-                  setState(() {
-                    _producto = {..._producto, ...datosActualizados};
-                  });
-                  widget.onUpdate();
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Actualizar Producto', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-              ),
-            ],
+                    await LocalStorageService.instance.actualizarProducto(_producto['id'].toString(), datosActualizados);
+                    
+                    if (!mounted) return;
+                    setState(() {
+                      _producto = {..._producto, ...datosActualizados};
+                    });
+                    widget.onUpdate();
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Actualizar Producto', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -157,7 +254,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool enExistencia = _producto['existencia'] > 0;
+    final bool enExistencia = (_producto['existencia'] ?? 0) > 0;
+    final String? fotoUrl = _producto['imagen_url'];
+    final bool tieneFoto = fotoUrl != null && fotoUrl.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -170,7 +269,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // Caja del código de barras superior
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: const Color(0xFF1A1A1A), borderRadius: BorderRadius.circular(10)),
@@ -178,30 +276,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 children: [
                   const Icon(Icons.barcode_reader, color: Colors.redAccent),
                   const SizedBox(width: 8),
-                  Text('Código: ${_producto['codigo_barras']}', style: const TextStyle(color: Colors.white)),
+                  Text('Código: ${_producto['codigo_barras'] ?? ''}', style: const TextStyle(color: Colors.white)),
                 ],
               ),
             ),
             const SizedBox(height: 24),
             
-            // Imagen del producto (Placeholder)
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 width: 180, height: 180,
                 color: const Color(0xFF222222),
-                child: const Icon(Icons.music_note, size: 80, color: Colors.grey),
+                child: tieneFoto
+                    ? Image.network(fotoUrl, fit: BoxFit.cover)
+                    : const Icon(Icons.music_note, size: 80, color: Colors.grey),
               ),
             ),
             const SizedBox(height: 16),
             
-            // Nombre y Categoría
-            Text(_producto['nombre'], style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white), textAlign: TextAlign.center),
+            Text(_producto['nombre'] ?? '', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white), textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            Text('${_producto['marca']} • ${_producto['categoria']}', style: const TextStyle(color: Colors.grey, fontSize: 14)),
+            Text('${_producto['marca'] ?? ''} • ${_producto['categoria'] ?? ''}', style: const TextStyle(color: Colors.grey, fontSize: 14)),
             const SizedBox(height: 16),
             
-            // Píldora de estado de existencia
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
@@ -220,29 +317,25 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
             const SizedBox(height: 32),
             
-            // Tabla de especificaciones
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(color: const Color(0xFF1A1A1A), borderRadius: BorderRadius.circular(16)),
               child: Column(
                 children: [
-                  _buildFilaDetalle('Marca', _producto['marca']),
+                  _buildFilaDetalle('Marca', _producto['marca'] ?? ''),
                   const Divider(color: Colors.white12),
-                  _buildFilaDetalle('Categoría', _producto['categoria']),
+                  _buildFilaDetalle('Categoría', _producto['categoria'] ?? ''),
                   const Divider(color: Colors.white12),
-                  _buildFilaDetalle('Precio Compra', '\$${_producto['precio_compra']}'),
+                  _buildFilaDetalle('Precio Compra', '\$${_producto['precio_compra'] ?? 0}'),
                   const Divider(color: Colors.white12),
-                  _buildFilaDetalle('Precio Venta', '\$${_producto['precio_venta']}'),
+                  _buildFilaDetalle('Precio Venta', '\$${_producto['precio_venta'] ?? 0}'),
                   const Divider(color: Colors.white12),
-                  _buildFilaDetalle('Cantidad Existente', '${_producto['existencia']} unidades'),
-                  const Divider(color: Colors.white12),
-                  _buildFilaDetalle('Stock Mínimo', '${_producto['stock_minimo']} unidades'),
+                  _buildFilaDetalle('Cantidad Existente', '${_producto['existencia'] ?? 0} unidades'),
                 ],
               ),
             ),
             const SizedBox(height: 32),
             
-            // Botones de acción inferiores
             Row(
               children: [
                 Expanded(
